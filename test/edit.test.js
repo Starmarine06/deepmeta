@@ -95,7 +95,7 @@ test('edits the author of a Word file and leaves the original alone', async () =
   assert.strictEqual(core.match(/<dc:creator>/g).length, 1);
   assert.match(core, /<cp:lastModifiedBy>ABCD<\/cp:lastModifiedBy>/);
   assert.match(out.readAsText('docProps/app.xml'), /<Company>Acme<\/Company>/);
-  assert.ok(lines.some((l) => /Old Name/.test(l)));
+  assert.ok(lines.some((l) => /Old Name\s+->\s+ABCD & Co/.test(l)), lines.join('\n'));
 
   await assert.rejects(save(f, { ...none, set: { Colour: 'red' } }, { out: path.join(dir, 'x.docx') }), /Editable here/);
   assert.ok(!fs.existsSync(path.join(dir, 'x.docx')));

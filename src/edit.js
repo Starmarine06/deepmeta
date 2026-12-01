@@ -64,6 +64,24 @@ const localName = (bare) => {
   return (t ? t.split(':').pop() : bare).toLowerCase();
 };
 
+// Office properties straight from the XML. ExifTool only sees them where Perl has Archive::Zip.
+function readOoxml(file) {
+  const zip = new AdmZip(file);
+  const tags = {};
+  const parts = [['docProps/core.xml', OOXML_CORE], ['docProps/app.xml', OOXML_APP]];
+  for (const [part, map] of parts) {
+    const xml = zip.getEntry(part)?.getData().toString('utf8');
+    if (!xml) continue;
+    for (const tag of new Set(Object.values(map))) {
+      const m = xml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`));
+      if (!m) continue;
+      const text = m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+      tags[`XML:${tag.split(':').pop()}`] = text;
+    }
+  }
+  return tags;
+}
+
 function setXml(xml, tag, value) {
   const re = new RegExp(`<${tag}(\\s[^>]*)?(/>|>[\\s\\S]*?</${tag}>)`);
   if (value === null) return xml.replace(re, () => '');
@@ -149,7 +167,8 @@ async function diffReport(before, after, keys) {
 }
 
 async function save(file, edits, opts) {
-  const before = await readEditable(file);
+  const read = isOoxml(file) ? async (f) => readOoxml(f) : readEditable;
+  const before = await read(file);
   const target = prepareTarget(file, opts);
   try {
     await applyEdits(target, edits);
@@ -159,7 +178,7 @@ async function save(file, edits, opts) {
     else if (!opts.noBackup) fs.rmSync(`${file}.bak`, { force: true });
     throw e;
   }
-  const after = await readEditable(target);
+  const after = await read(target);
   const keys = [...Object.keys(edits.set), ...edits.del];
   const lines = await diffReport(before, after, edits.strip ? Object.keys(before) : keys);
   return { target, lines };
